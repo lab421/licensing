@@ -4,11 +4,11 @@ import Testing
 
 struct LocalizationTests {
     @Test func localizedResourcesProvideEveryKey() throws {
-        let enBundle = try #require(Bundle(url: Bundle.module.bundleURL.appendingPathComponent("en.lproj")))
-        let frBundle = try #require(Bundle(url: Bundle.module.bundleURL.appendingPathComponent("fr.lproj")))
-        let esBundle = try #require(Bundle(url: Bundle.module.bundleURL.appendingPathComponent("es.lproj")))
-        let deBundle = try #require(Bundle(url: Bundle.module.bundleURL.appendingPathComponent("de.lproj")))
-        let itBundle = try #require(Bundle(url: Bundle.module.bundleURL.appendingPathComponent("it.lproj")))
+        let enBundle = try #require(PackageLocalization.resourceBundle.url(forResource: "en", withExtension: "lproj").flatMap(Bundle.init(url:)))
+        let frBundle = try #require(PackageLocalization.resourceBundle.url(forResource: "fr", withExtension: "lproj").flatMap(Bundle.init(url:)))
+        let esBundle = try #require(PackageLocalization.resourceBundle.url(forResource: "es", withExtension: "lproj").flatMap(Bundle.init(url:)))
+        let deBundle = try #require(PackageLocalization.resourceBundle.url(forResource: "de", withExtension: "lproj").flatMap(Bundle.init(url:)))
+        let itBundle = try #require(PackageLocalization.resourceBundle.url(forResource: "it", withExtension: "lproj").flatMap(Bundle.init(url:)))
 
         #expect(enBundle.localizedString(forKey: "license_key_required", value: nil, table: nil) == "Enter a license key.")
         #expect(frBundle.localizedString(forKey: "license_key_required", value: nil, table: nil) == "Saisissez une clé de licence.")
@@ -32,13 +32,59 @@ struct LocalizationTests {
             // The app name appears twice in the English template ("TestApp
             // couldn't … reopen TestApp") — both interpolations must resolve.
             #expect(storageMessage.components(separatedBy: "TestApp").count - 1 == 2)
-        }
 
-        let serverError = LicenseAPIError(code: "SEAT_LIMIT_REACHED", message: "No seats left", field: nil)
-        // A server-supplied message is passed straight through, not looked up
-        // in the bundle — it's already user-facing text from the server, and
-        // doesn't depend on the resolved language at all.
-        #expect(LicenseManagerError.server(serverError).localizedDescription == "No seats left")
+            // The server's English message is for logs; the user gets an
+            // explanation of the code in their own language.
+            let serverError = LicenseAPIError(code: "SEAT_LIMIT_REACHED", message: "No seats left", field: nil)
+            #expect(LicenseManagerError.server(serverError).localizedDescription == serverError.localizedDescription)
+            #expect(!serverError.localizedDescription.contains("No seats left"))
+        }
+    }
+
+    @Test(arguments: [
+        ("LICENSE_NOT_FOUND", "This license key could not be found. Check that you entered it exactly as it appears in your purchase email."),
+        ("LICENSE_DISABLED", "This license has been disabled. Contact support if you think this is a mistake."),
+        ("LICENSE_EXPIRED", "This license has expired."),
+        ("SEAT_LIMIT_REACHED", "This license is already in use on another Mac. Deactivate it on that Mac first, or contact support if you no longer have access to it."),
+        ("INVALID_TOKEN", "This license could not be verified for this app. Check that you entered the key you received for this app."),
+        ("INTERNAL_ERROR", "The license server could not complete this request (INTERNAL_ERROR). Try again later, or contact support with this code."),
+    ])
+    func licenseAPIErrorExplainsEachServerCodeInEnglish(code: String, expected: String) {
+        withLanguageOverride("en") {
+            let error: any Error = LicenseAPIError(code: code, message: "server text", field: nil)
+            // Through `any Error`, as apps receive it from `LicenseAPIClient`:
+            // without `LocalizedError`, this read "LicenseAPIError error 1".
+            #expect(error.localizedDescription == expected)
+        }
+    }
+
+    @Test func licenseAPIErrorIsTranslated() {
+        let error = LicenseAPIError(code: "SEAT_LIMIT_REACHED", message: "server text", field: nil)
+        let expected = [
+            "fr": "Cette licence est déjà utilisée sur un autre Mac. Désactivez-la d’abord sur ce Mac, ou contactez le support si vous n’y avez plus accès.",
+            "de": "Diese Lizenz wird bereits auf einem anderen Mac verwendet. Deaktiviere sie zuerst auf diesem Mac oder wende dich an den Support, wenn du keinen Zugriff mehr darauf hast.",
+            "es": "Esta licencia ya se está usando en otro Mac. Desactívala primero en ese Mac o contacta con soporte si ya no tienes acceso a él.",
+            "it": "Questa licenza è già in uso su un altro Mac. Disattivala prima su quel Mac oppure contatta l’assistenza se non hai più accesso.",
+        ]
+        for (language, message) in expected {
+            withLanguageOverride(language) {
+                #expect(error.localizedDescription == message)
+            }
+        }
+    }
+
+    @Test func everyLanguageHasTheSameKeys() throws {
+        func keys(_ language: String) throws -> Set<String> {
+            let url = try #require(PackageLocalization.resourceBundle.url(
+                forResource: "Localizable", withExtension: "strings", subdirectory: nil, localization: language
+            ))
+            let table = try #require(NSDictionary(contentsOf: url) as? [String: String])
+            return Set(table.keys)
+        }
+        let english = try keys("en")
+        for language in ["fr", "de", "es", "it"] {
+            #expect(try keys(language) == english, "\(language) differs from en")
+        }
     }
 
     @Test func licenseManagerErrorProvidesALocalizedDescriptionInFrench() {

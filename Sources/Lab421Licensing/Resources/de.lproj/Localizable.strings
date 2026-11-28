@@ -10,6 +10,12 @@
 "license_reason_device_deactivated" = "Dieser Mac wurde deaktiviert.";
 "license_reason_unknown" = "Diese Lizenz ist nicht mehr gültig.";
 
+"license_error_license_not_found" = "Dieser Lizenzschlüssel wurde nicht gefunden. Prüfe, ob du ihn genau so eingegeben hast, wie er in deiner Kaufbestätigung steht.";
+"license_error_license_disabled" = "Diese Lizenz wurde deaktiviert. Wende dich an den Support, falls du das für einen Fehler hältst.";
+"license_error_seat_limit_reached" = "Diese Lizenz wird bereits auf einem anderen Mac verwendet. Deaktiviere sie zuerst auf diesem Mac oder wende dich an den Support, wenn du keinen Zugriff mehr darauf hast.";
+"license_error_invalid_token" = "Diese Lizenz konnte für diese App nicht überprüft werden. Prüfe, ob du den Schlüssel eingegeben hast, den du für diese App erhalten hast.";
+"license_error_server_rejected" = "Der Lizenzserver konnte diese Anfrage nicht abschließen (%@). Versuche es später erneut oder wende dich mit diesem Code an den Support.";
+
 "license_import_device_mismatch" = "Diese Lizenzdatei wurde für einen anderen Mac ausgestellt.";
 "license_import_expired" = "Diese Lizenzdatei ist abgelaufen.";
 "license_import_invalid" = "Diese Lizenzdatei konnte nicht überprüft werden.";

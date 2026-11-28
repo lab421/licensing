@@ -18,23 +18,52 @@ enum PackageLocalization {
     @TaskLocal
     static var languageOverrideForTesting: String?
 
+    /// This package's resource bundle. SwiftPM's generated `Bundle.module`
+    /// only looks at the app's root folder and the build folder, and stops
+    /// the app with `fatalError` when neither has it. An app bundle keeps
+    /// resources in `Contents/Resources` (where Xcode puts them, and where an
+    /// app assembled by a script should copy this bundle), so look there,
+    /// next to the code, and next to the executable first.
+    static let resourceBundle: Bundle = {
+        let name = "Lab421Licensing_Lab421Licensing.bundle"
+        let code = Bundle(for: BundleMarker.self)
+        let folders = [
+            Bundle.main.resourceURL,
+            Bundle.main.bundleURL,
+            code.resourceURL,
+            code.bundleURL.deletingLastPathComponent(),
+            Bundle.main.executableURL?.deletingLastPathComponent(),
+        ]
+        for case let folder? in folders {
+            let url = folder.appendingPathComponent(name)
+            if FileManager.default.fileExists(atPath: url.path), let bundle = Bundle(url: url) {
+                return bundle
+            }
+        }
+        return Bundle.module
+    }()
+
+    private final class BundleMarker {}
+
     private static var bundle: Bundle {
         let languageCode: String
         if let languageOverrideForTesting {
             languageCode = languageOverrideForTesting
         } else {
             let preferred = Bundle.preferredLocalizations(
-                from: Bundle.module.localizations,
+                from: resourceBundle.localizations,
                 forPreferences: Locale.preferredLanguages
             )
             languageCode = preferred.first ?? "en"
         }
-        let lprojURL = Bundle.module.bundleURL.appendingPathComponent("\(languageCode).lproj")
-        if FileManager.default.fileExists(atPath: lprojURL.path),
+        // Asked of the bundle rather than built from its path: depending on
+        // the build system, the `.lproj` folders sit at the bundle's root or
+        // in `Contents/Resources`.
+        if let lprojURL = resourceBundle.url(forResource: languageCode, withExtension: "lproj"),
            let localized = Bundle(url: lprojURL) {
             return localized
         }
-        return Bundle.module
+        return resourceBundle
     }
 
     static func string(_ key: String) -> String {
@@ -58,7 +87,7 @@ extension LicenseManagerError: LocalizedError {
         case .storage(let statusCode, let appName):
             PackageLocalization.format("license_storage_error", appName, statusCode)
         case .server(let apiError):
-            apiError.message
+            apiError.localizedDescription
         case .serverUnavailable:
             PackageLocalization.string("license_server_unavailable")
         case .validationUnavailable:
@@ -69,6 +98,31 @@ extension LicenseManagerError: LocalizedError {
             PackageLocalization.string("license_import_expired")
         case .importInvalid:
             PackageLocalization.string("license_import_invalid")
+        }
+    }
+}
+
+/// Explains a refused license request in the user's language. The server's
+/// own `message` is English and meant for logs, so only the `code` is used;
+/// an unknown code is shown so support can tell what happened.
+extension LicenseAPIError: LocalizedError {
+    public var errorDescription: String? {
+        switch code {
+        case "LICENSE_NOT_FOUND":
+            PackageLocalization.string("license_error_license_not_found")
+        case "LICENSE_DISABLED":
+            PackageLocalization.string("license_error_license_disabled")
+        case "LICENSE_EXPIRED":
+            PackageLocalization.string("license_reason_license_expired")
+        case "SEAT_LIMIT_REACHED":
+            PackageLocalization.string("license_error_seat_limit_reached")
+        case "INVALID_TOKEN":
+            // Raised by `LicenseManager`, not the server: the server accepted
+            // the key but its signed proof isn't for this app or this Mac,
+            // typically a key bought for another app.
+            PackageLocalization.string("license_error_invalid_token")
+        default:
+            PackageLocalization.format("license_error_server_rejected", code)
         }
     }
 }
